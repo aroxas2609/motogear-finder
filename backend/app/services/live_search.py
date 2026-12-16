@@ -15,35 +15,35 @@ from app.models.retailer import Retailer
 from app.retailers.registry import build_search_links, get_adapter
 from app.services.collection import persist_collection_result
 from app.services.currency import ensure_rates
-from app.services.search import rebuild_fts, search_products
+from app.services.search import search_products
 
 logger = logging.getLogger(__name__)
 
-# Only these shops are scraped live — they usually return offers quickly.
-# Everything else is search-link only so the UI stays snappy.
+# Keep live scrape small — prod latency is dominated by retailer round-trips.
+# Everything else stays as search-link only.
 LIVE_SCRAPE_SLUGS = (
     "sportsbikeshop",
     "motoheaven",
-    "peter-stevens",
     "mcas",
-    "adventure-moto",
-    "jtr",
+    "peter-stevens",
 )
 
 # Shops that hard-block automated clients (Cloudflare/CAPTCHA) — search links only.
 SKIP_LIVE_SLUGS = frozenset(
     {
         "amx-superstores",  # Cloudflare 403
-        "mxstore",  # often stalls / thin results
+        "mxstore",
         "bikebiz",
         "motocard",
         "revzilla",
+        "adventure-moto",
+        "jtr",
     }
 )
 
-LIVE_TIMEOUT_SECONDS = 14
-MAX_LIVE_WORKERS = 6
-MAX_LIVE_RETAILERS = 6
+LIVE_TIMEOUT_SECONDS = 8
+MAX_LIVE_WORKERS = 4
+MAX_LIVE_RETAILERS = 3
 
 
 def start_live_search(
@@ -92,7 +92,6 @@ def _query_one_retailer(
             result = adapter.collect(query=query, max_items=max_items, fast=True)  # type: ignore[call-arg]
         except TypeError:
             result = adapter.collect(query=query, max_items=max_items)
-        ensure_rates(db)
         count = persist_collection_result(db, retailer, result)
         return retailer.id, retailer.name, result.status, count, result.message or ""
     except Exception as exc:  # noqa: BLE001
@@ -112,6 +111,7 @@ def run_live_search_job(job_id: int, max_items_per_retailer: int = 12) -> None:
         job.started_at = datetime.now(timezone.utc)
         db.commit()
         _log(db, job_id, f"Live search started for '{job.query}'")
+        ensure_rates(db)
 
         retailers = list(
             db.scalars(select(Retailer).where(Retailer.enabled.is_(True))).all()
@@ -200,7 +200,7 @@ def run_live_search_job(job_id: int, max_items_per_retailer: int = 12) -> None:
                     job.items_collected = collected_total
                     db.commit()
 
-        rebuild_fts(db)
+        # Persist path already indexes products; skip full FTS rebuild for speed.
         job = db.get(CollectionJob, job_id)
         if job:
             job.status = "completed"
@@ -212,7 +212,7 @@ def run_live_search_job(job_id: int, max_items_per_retailer: int = 12) -> None:
                 db,
                 job_id,
                 f"Live search finished. Collected {collected_total} offers from "
-                f"{len(live_targets)} retailers. Blocked shops stay as search links.",
+                f"{len(live_targets)} retailers in ≤{LIVE_TIMEOUT_SECONDS}s each.",
             )
     except Exception as exc:  # noqa: BLE001
         logger.exception("Live search job %s failed", job_id)
@@ -257,7 +257,11 @@ def live_search_status(db: Session, job_id: int, *, sort: str = "relevance") -> 
     if not job:
         return {"error": "not_found"}
 
-    links = build_search_links(db, job.query or "") if job.query else []
+    refreshing = job.status in {"pending", "running"}
+    # Skip heavy search_links + logs while still scraping — poll stays cheap.
+    links = [] if refreshing else (
+        build_search_links(db, job.query or "") if job.query else []
+    )
     results = (
         search_products(
             db,
@@ -270,15 +274,16 @@ def live_search_status(db: Session, job_id: int, *, sort: str = "relevance") -> 
         else None
     )
 
-    logs = list(
-        db.scalars(
-            select(CollectionLog)
-            .where(CollectionLog.job_id == job_id)
-            .order_by(CollectionLog.created_at.asc())
-        ).all()
-    )
+    logs = []
+    if not refreshing:
+        logs = list(
+            db.scalars(
+                select(CollectionLog)
+                .where(CollectionLog.job_id == job_id)
+                .order_by(CollectionLog.created_at.asc())
+            ).all()
+        )
 
-    refreshing = job.status in {"pending", "running"}
     return {
         "id": job.id,
         "status": job.status,
@@ -299,7 +304,7 @@ def live_search_status(db: Session, job_id: int, *, sort: str = "relevance") -> 
             for l in logs
         ],
         "note": (
-            "Cached matches show first. Live scrape refreshes up to six reliable shops; "
+            "Cached matches show first. Live scrape refreshes a few fast shops; "
             "the rest stay as search links."
         ),
     }

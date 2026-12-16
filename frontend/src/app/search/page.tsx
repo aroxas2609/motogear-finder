@@ -111,12 +111,24 @@ function SearchPageInner() {
       setFromCache(true);
       setRefreshing(true);
       setLoading(true);
-      setResults(null);
       setSearchLinks([]);
 
       try {
-        // Instant path: last-good cache comes back with the start payload.
-        const started = await api.liveSearchStart(q.trim(), 12, sortRef.current);
+        // Parallel: cheap cache GET + live start (also returns cache).
+        const cachePromise = api.search({ q, ...values }).catch(() => null);
+        const startedPromise = api.liveSearchStart(q.trim(), 8, sortRef.current);
+
+        const cached = await cachePromise;
+        if (cancelled) return;
+        if (cached?.items?.length) {
+          setResults(cached);
+          setLoading(false);
+          setFromCache(true);
+        } else {
+          setResults(null);
+        }
+
+        const started = await startedPromise;
         if (cancelled) return;
         liveJobRef.current = started.id;
 
@@ -124,7 +136,7 @@ function SearchPageInner() {
           setResults(started.cached_results);
           setLoading(false);
           setFromCache(true);
-        } else if (started.cached_results) {
+        } else if (started.cached_results && !cached?.items?.length) {
           setResults(started.cached_results);
         }
         if (started.search_links?.length) {
@@ -135,11 +147,12 @@ function SearchPageInner() {
           const status = await api.liveSearchStatus(started.id, sortRef.current);
           if (cancelled) return;
 
-          setSearchLinks(status.search_links || []);
+          if (status.search_links?.length) {
+            setSearchLinks(status.search_links);
+          }
           if (status.results?.items?.length) {
             setResults(status.results);
             setLoading(false);
-            // After first live offers land, treat as refreshed (may still be mid-job).
             if ((status.items_collected || 0) > 0 || status.status === "completed") {
               setFromCache(false);
             }
@@ -160,7 +173,7 @@ function SearchPageInner() {
         };
 
         await poll();
-        pollRef.current = window.setInterval(poll, 800);
+        pollRef.current = window.setInterval(poll, 1200);
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : "Search failed");
