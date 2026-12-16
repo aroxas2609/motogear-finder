@@ -19,6 +19,10 @@ const SORT_OPTIONS = [
   { value: "name", label: "Name A–Z" },
 ];
 
+const INITIAL_VISIBLE = 20;
+const LOAD_MORE_STEP = 20;
+const LIVE_ITEMS_PER_SHOP = 20;
+
 type ResultsState = {
   items: ProductSearchResult[];
   total: number;
@@ -37,6 +41,7 @@ function SearchPageInner() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<ResultsState | null>(null);
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
   const [fromCache, setFromCache] = useState(false);
   const [searchLinks, setSearchLinks] = useState<
     Array<{
@@ -50,6 +55,7 @@ function SearchPageInner() {
   const pollRef = useRef<number | null>(null);
   const liveJobRef = useRef<number | null>(null);
   const sortRef = useRef("relevance");
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const values = {
     sort: params.get("sort") || (mode === "live" ? "relevance" : "lowest_price"),
@@ -64,6 +70,7 @@ function SearchPageInner() {
     in_stock: params.get("in_stock") || "",
     clearance: params.get("clearance") || "",
     page: params.get("page") || "1",
+    page_size: "80",
   };
   sortRef.current = values.sort;
 
@@ -77,6 +84,11 @@ function SearchPageInner() {
     },
     [params, router]
   );
+
+  // Reset window when the query/mode changes.
+  useEffect(() => {
+    setVisibleCount(INITIAL_VISIBLE);
+  }, [q, mode]);
 
   // Live scrape only when query / mode changes — not on sort.
   useEffect(() => {
@@ -116,7 +128,11 @@ function SearchPageInner() {
       try {
         // Parallel: cheap cache GET + live start (also returns cache).
         const cachePromise = api.search({ q, ...values }).catch(() => null);
-        const startedPromise = api.liveSearchStart(q.trim(), 16, sortRef.current);
+        const startedPromise = api.liveSearchStart(
+          q.trim(),
+          LIVE_ITEMS_PER_SHOP,
+          sortRef.current
+        );
 
         const cached = await cachePromise;
         if (cancelled) return;
@@ -207,12 +223,14 @@ function SearchPageInner() {
 
     async function applySortAndFilters() {
       if (!q.trim() && mode === "live") return;
-      // While a live job is still polling, sort is applied on each poll via sortRef.
       if (mode === "live" && pollRef.current) return;
 
       try {
         const data = await api.search({ q, ...values });
-        if (!cancelled) setResults(data);
+        if (!cancelled) {
+          setResults(data);
+          setVisibleCount(INITIAL_VISIBLE);
+        }
       } catch {
         /* keep current results */
       }
@@ -238,8 +256,29 @@ function SearchPageInner() {
     values.page,
   ]);
 
-  const hasItems = Boolean(results?.items?.length);
+  const allItems = results?.items ?? [];
+  const visibleItems = allItems.slice(0, visibleCount);
+  const hasMore = visibleCount < allItems.length;
+  const hasItems = allItems.length > 0;
   const showSkeletons = loading && !hasItems;
+
+  // Infinite scroll: reveal more rows as the user nears the bottom.
+  useEffect(() => {
+    const node = loadMoreRef.current;
+    if (!node || !hasMore) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleCount((n) => Math.min(n + LOAD_MORE_STEP, allItems.length));
+        }
+      },
+      { rootMargin: "240px 0px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, allItems.length, visibleCount]);
+
   const statusLabel = (() => {
     if (refreshing && hasItems) {
       return fromCache
@@ -248,7 +287,8 @@ function SearchPageInner() {
     }
     if (refreshing && !hasItems) return "Checking shops…";
     if (hasItems) {
-      return `${results!.total} result${results!.total === 1 ? "" : "s"}${
+      const shown = Math.min(visibleCount, results!.total);
+      return `Showing ${shown} of ${results!.total}${
         fromCache && mode === "live" ? " · cached" : ""
       }`;
     }
@@ -344,13 +384,26 @@ function SearchPageInner() {
                 </label>
               </div>
               <div className="divide-y divide-charcoal/10 border-y border-charcoal/10">
-                {results!.items.map((item) => (
+                {visibleItems.map((item) => (
                   <ProductCard key={`${item.id}-${item.variant_id}`} product={item} />
                 ))}
               </div>
-              {refreshing && (
-                <div className="mt-2 border-t border-charcoal/5 pt-4">
-                  <ProductCardSkeletonList count={2} />
+
+              {(hasMore || refreshing) && (
+                <div ref={loadMoreRef} className="pt-4">
+                  {hasMore ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVisibleCount((n) => Math.min(n + LOAD_MORE_STEP, allItems.length))
+                      }
+                      className="w-full py-3 text-sm text-charcoal/55 transition hover:text-charcoal"
+                    >
+                      Show more ({allItems.length - visibleCount} left)
+                    </button>
+                  ) : (
+                    <ProductCardSkeletonList count={2} />
+                  )}
                 </div>
               )}
             </>

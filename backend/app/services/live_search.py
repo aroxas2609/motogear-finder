@@ -235,7 +235,7 @@ def cached_search_snapshot(
     query: str,
     *,
     sort: str = "relevance",
-    page_size: int = 48,
+    page_size: int = 80,
 ) -> dict:
     """Last-good index results for a query — shown instantly before live refresh."""
     q = (query or "").strip()
@@ -271,7 +271,7 @@ def live_search_status(db: Session, job_id: int, *, sort: str = "relevance") -> 
             q=job.query or "",
             sort=sort or "relevance",
             page=1,
-            page_size=48,
+            page_size=80,
         )
         if job.query
         else None
