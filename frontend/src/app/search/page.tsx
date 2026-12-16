@@ -21,7 +21,7 @@ const SORT_OPTIONS = [
 
 const INITIAL_VISIBLE = 20;
 const LOAD_MORE_STEP = 20;
-const LIVE_ITEMS_PER_SHOP = 20;
+const LIVE_ITEMS_PER_SHOP = 40;
 
 type ResultsState = {
   items: ProductSearchResult[];

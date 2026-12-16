@@ -74,7 +74,8 @@ class SportsbikeshopAdapter(RetailerAdapter):
         *,
         fast: bool = False,
     ) -> CollectionResult:
-        max_items = min(max_items, 12 if fast else settings.collection_max_pages_per_job)
+        # Honour caller limit; soft ceiling for live/fast jobs.
+        max_items = min(max(1, max_items), 50 if fast else settings.collection_max_pages_per_job)
         if query and query.strip():
             return self._live_algolia_search(query.strip(), max_items=max_items, fast=fast)
         if fast:

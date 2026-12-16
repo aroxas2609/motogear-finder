@@ -83,7 +83,8 @@ class HtmlSearchAdapter(RetailerAdapter):
                 search_url=self.build_search_url("motorcycle gear"),
             )
 
-        max_items = min(max_items, 12 if fast else 30)
+        # Honour caller limit; soft ceiling keeps a single shop from blowing the job.
+        max_items = min(max(1, max_items), 50 if fast else 80)
         offers: list[CollectedOffer] = []
         notes: list[str] = []
 
