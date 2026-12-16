@@ -1,0 +1,84 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --charcoal: #1c1f24;
+  --paper: #f7f6f3;
+  --steel: #e6e4df;
+  --signal: #ff5a1f;
+  --signal-dark: #e04510;
+  --ink-muted: #5c616a;
+}
+
+html,
+body {
+  min-height: 100%;
+  overflow-x: hidden;
+}
+
+/* Comfortable tap targets on touch devices */
+@media (pointer: coarse) {
+  button,
+  a {
+    -webkit-tap-highlight-color: rgba(255, 90, 31, 0.15);
+  }
+}
+
+body {
+  color: var(--charcoal);
+  background:
+    radial-gradient(1200px 500px at 10% -10%, rgba(255, 90, 31, 0.12), transparent 55%),
+    radial-gradient(900px 400px at 100% 0%, rgba(28, 31, 36, 0.08), transparent 50%),
+    linear-gradient(180deg, #fbfaf7 0%, var(--paper) 40%, #efece6 100%);
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgba(255, 90, 31, 0.25);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sweep {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-rise {
+  animation: rise-in 0.6s ease-out both;
+}
+
+.animate-rise-delay {
+  animation: rise-in 0.7s ease-out 0.12s both;
+}
+
+.hero-rule {
+  transform-origin: left;
+  animation: sweep 0.8s ease-out 0.2s both;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

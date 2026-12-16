@@ -1,0 +1,31 @@
+# Python
+backend/.venv/
+backend/**/__pycache__/
+backend/**/*.pyc
+backend/.pytest_cache/
+backend/data/*.db
+backend/data/*.db-*
+backend/data/*.html
+backend/.env
+
+# Node
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env.local
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+
+# Vercel
+.vercel
+
+# Test / Playwright
+frontend/test-results/
+frontend/playwright-report/
+backend/data/feeds/*.json
+!backend/data/feeds/.gitkeep
