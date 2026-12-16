@@ -116,7 +116,7 @@ function SearchPageInner() {
       try {
         // Parallel: cheap cache GET + live start (also returns cache).
         const cachePromise = api.search({ q, ...values }).catch(() => null);
-        const startedPromise = api.liveSearchStart(q.trim(), 8, sortRef.current);
+        const startedPromise = api.liveSearchStart(q.trim(), 16, sortRef.current);
 
         const cached = await cachePromise;
         if (cancelled) return;

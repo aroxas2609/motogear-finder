@@ -15,17 +15,18 @@ from app.models.retailer import Retailer
 from app.retailers.registry import build_search_links, get_adapter
 from app.services.collection import persist_collection_result
 from app.services.currency import ensure_rates
-from app.services.search import search_products
+from app.services.search import rebuild_fts, search_products
 
 logger = logging.getLogger(__name__)
 
-# Keep live scrape small — prod latency is dominated by retailer round-trips.
-# Everything else stays as search-link only.
+# Live scrape set — more shops = more results; timeouts keep the slow ones from blocking.
 LIVE_SCRAPE_SLUGS = (
     "sportsbikeshop",
     "motoheaven",
-    "mcas",
     "peter-stevens",
+    "mcas",
+    "adventure-moto",
+    "jtr",
 )
 
 # Shops that hard-block automated clients (Cloudflare/CAPTCHA) — search links only.
@@ -36,14 +37,12 @@ SKIP_LIVE_SLUGS = frozenset(
         "bikebiz",
         "motocard",
         "revzilla",
-        "adventure-moto",
-        "jtr",
     }
 )
 
-LIVE_TIMEOUT_SECONDS = 8
-MAX_LIVE_WORKERS = 4
-MAX_LIVE_RETAILERS = 3
+LIVE_TIMEOUT_SECONDS = 10
+MAX_LIVE_WORKERS = 6
+MAX_LIVE_RETAILERS = 6
 
 
 def start_live_search(
@@ -200,7 +199,11 @@ def run_live_search_job(job_id: int, max_items_per_retailer: int = 12) -> None:
                     job.items_collected = collected_total
                     db.commit()
 
-        # Persist path already indexes products; skip full FTS rebuild for speed.
+        # Refresh FTS so newly scraped titles are searchable immediately.
+        try:
+            rebuild_fts(db)
+        except Exception:  # noqa: BLE001
+            logger.exception("FTS rebuild after live search failed")
         job = db.get(CollectionJob, job_id)
         if job:
             job.status = "completed"
