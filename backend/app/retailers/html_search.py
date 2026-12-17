@@ -28,6 +28,7 @@ from app.retailers.http_utils import (
 )
 from app.services.normalise import (
     extract_colour_from_title,
+    extract_colour_from_url,
     extract_size_from_title,
     infer_category,
     normalise_brand,
@@ -752,7 +753,7 @@ class HtmlSearchAdapter(RetailerAdapter):
             model=None,
             category=infer_category(title),
             size=extract_size_from_title(title),
-            colour=extract_colour_from_title(title),
+            colour=extract_colour_from_title(title) or extract_colour_from_url(url, title),
             condition="new",
             image_url=image,
             shipping_cost=None,

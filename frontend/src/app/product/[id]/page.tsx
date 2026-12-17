@@ -39,8 +39,10 @@ function OfferRow({
           {highlight ? " · cheapest delivered" : ""}
         </div>
         <div className="mt-1 text-sm text-charcoal/60">
-          {offer.size && `Size ${offer.size} · `}
-          {offer.colour && `${offer.colour} · `}
+          {offer.colour ? <span className="capitalize">{offer.colour}</span> : null}
+          {offer.colour && offer.size ? " · " : null}
+          {offer.size ? `Size ${offer.size}` : null}
+          {(offer.colour || offer.size) && " · "}
           <span className="capitalize">{offer.condition}</span>
         </div>
       </div>

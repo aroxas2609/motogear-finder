@@ -125,6 +125,7 @@ def extract_colour_from_title(title: str) -> str | None:
         "matte black",
         "matt black",
         "gloss black",
+        "bright red",
         "black",
         "white",
         "red",
@@ -136,6 +137,7 @@ def extract_colour_from_title(title: str) -> str | None:
         "gray",
         "silver",
         "fluo",
+        "flou",
         "hi-viz",
         "hiviz",
     ]
@@ -144,3 +146,87 @@ def extract_colour_from_title(title: str) -> str | None:
         if colour in lowered:
             return normalise_colour(colour)
     return None
+
+
+def extract_colour_from_url(url: str, title: str | None = None) -> str | None:
+    """Pull colourway from a Shopify-style /products/... slug when the title omits it."""
+    if not url:
+        return None
+    path = url.split("?")[0].rstrip("/")
+    slug = path.split("/")[-1].lower().replace("_", "-")
+    if not slug or slug in {"products", "product"}:
+        return None
+    parts = [p for p in slug.split("-") if p]
+    if not parts:
+        return None
+
+    # Drop leading brand/name tokens that also appear in the title.
+    start = 0
+    if title:
+        title_tokens = re.findall(r"[a-z0-9]+", title.lower())
+        for token in title_tokens:
+            if start < len(parts) and parts[start] == token:
+                start += 1
+            elif start < len(parts) and parts[start] in {"and", "the"}:
+                start += 1
+        # Common Shopify prefix: brand slug before the title tokens.
+        if start == 0 and len(parts) > 1:
+            # Skip first token if it looks like a brand not in the short title.
+            if parts[0] not in title_tokens and parts[0] in {
+                "alpinestars",
+                "arai",
+                "shoei",
+                "dainese",
+                "ixon",
+                "revit",
+                "gaerne",
+                "sidi",
+                "tcx",
+                "forma",
+                "falco",
+            }:
+                start = 1
+                for token in title_tokens:
+                    if start < len(parts) and parts[start] == token:
+                        start += 1
+
+    remainder = parts[start:]
+    if not remainder:
+        # Fallback: keep trailing colour-ish tokens from the full slug.
+        colour_words = {
+            "black",
+            "white",
+            "red",
+            "blue",
+            "yellow",
+            "green",
+            "orange",
+            "grey",
+            "gray",
+            "silver",
+            "fluo",
+            "flou",
+            "bright",
+            "matte",
+            "matt",
+            "gloss",
+            "anthracite",
+            "carbon",
+        }
+        trailing: list[str] = []
+        for part in reversed(parts):
+            if part in colour_words or part.endswith("fluo") or part.endswith("flou"):
+                trailing.append(part)
+            elif trailing:
+                break
+        remainder = list(reversed(trailing))
+
+    if not remainder:
+        return None
+
+    label = " ".join(remainder).replace(" flou", " fluo")
+    label = re.sub(r"\s+", " ", label).strip()
+    if not label:
+        return None
+    # Prefer multi-word colourways as-is (e.g. "bright red red fluo").
+    return label.title()

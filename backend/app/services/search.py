@@ -335,6 +335,11 @@ def search_products(
 
 def _listing_to_offer(listing: RetailerListing, retailer: Retailer) -> ListingOffer:
     from app.services.affiliate import affiliate_configured, wrap_affiliate_url
+    from app.services.normalise import extract_colour_from_title, extract_colour_from_url
+
+    colour = listing.colour or extract_colour_from_url(
+        listing.product_url, listing.title
+    ) or extract_colour_from_title(listing.title or "")
 
     return ListingOffer(
         id=listing.id,
@@ -347,7 +352,7 @@ def _listing_to_offer(listing: RetailerListing, retailer: Retailer) -> ListingOf
         brand=listing.brand,
         model=listing.model,
         size=listing.size,
-        colour=listing.colour,
+        colour=colour,
         condition=listing.condition,
         currency=listing.currency,
         price=listing.price,
